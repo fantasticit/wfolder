@@ -145,10 +145,7 @@ struct FilePreview: View {
             case .workbookError(let message):
                 ContentUnavailableView("无法预览 Excel 工作簿", systemImage: "tablecells", description: Text(message))
             case .image(let image):
-                Image(decorative: image, scale: 1, orientation: .up)
-                    .resizable()
-                    .scaledToFit()
-                    .accessibilityLabel("图片预览")
+                ImagePreview(image: image).id(entry.id)
             case .pdf(let pdf):
                 PDFPreview(document: pdf.document)
                     .accessibilityLabel("PDF 预览")
