@@ -426,6 +426,7 @@ final class BrowserWorkspace {
     var showHidden: Bool { session.showHidden }
     var isTransferring: Bool { session.isTransferring }
     var canClosePane: Bool { activeTab.browsers.count > 1 && !activeBrowser.busy }
+    var canCloseFocusedItem: Bool { canClosePane || (tabs.count > 1 && !activeBrowser.busy) }
 
     func searchDirectories(for pane: UUID) -> [URL] {
         tabs.first(where: { $0.browsers.contains { $0.id == pane } })?.browsers
@@ -466,7 +467,7 @@ final class BrowserWorkspace {
     }
 
     func closeFocusedItem() {
-        guard !activeBrowser.busy else { return }
+        guard canCloseFocusedItem else { return }
         if activeTab.browsers.count > 1 { closePane() }
         else { closeTab(activeTab.id) }
     }

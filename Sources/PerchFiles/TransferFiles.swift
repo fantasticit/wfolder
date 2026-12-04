@@ -54,7 +54,7 @@ struct FileRelocation: Codable, Identifiable, Sendable {
 }
 
 enum TransferFileError: LocalizedError {
-    case changedSource, changedFolder, changedTarget, unsupported, recovery([URL])
+    case changedSource, changedFolder, changedTarget, unsupported, appReplacementDenied, recovery([URL])
 
     var errorDescription: String? {
         switch self {
@@ -62,6 +62,8 @@ enum TransferFileError: LocalizedError {
         case .changedFolder: return "目标文件夹已移动或替换。"
         case .changedTarget: return "同名项目已变更，请重新选择处理方式。"
         case .unsupported: return "无法传输此类文件。"
+        case .appReplacementDenied:
+            return "macOS 拒绝替换此应用。请确认你有权限修改目标，并在「系统设置 → 隐私与安全性」检查 wfolder 的 App 管理权限。"
         case .recovery(let urls): return "有文件需要手动恢复。\n" + urls.map(\.path).joined(separator: "\n")
         }
     }
@@ -117,6 +119,17 @@ enum TransferFiles {
         var sourceRetained = false
     }
 
+    static func isApplicationBundle(_ url: URL, stamp: FileStamp) -> Bool {
+        guard stamp.directory, url.pathExtension.lowercased() == "app" else { return false }
+        return (try? url.resourceValues(forKeys: [.isApplicationKey]).isApplication) == true
+    }
+
+    static func canReplace(_ source: URL, stamp: FileStamp, existing: URL, existingStamp: FileStamp) -> Bool {
+        guard !existingStamp.sameObject(as: stamp) else { return false }
+        if stamp.regular && existingStamp.regular { return true }
+        return isApplicationBundle(source, stamp: stamp) && isApplicationBundle(existing, stamp: existingStamp)
+    }
+
     private static let callback: copyfile_callback_t = { what, stage, state, _, _, context in
         if Task.isCancelled { return COPYFILE_QUIT }
         if what == COPYFILE_COPY_DATA, stage == COPYFILE_PROGRESS, let context {
@@ -147,13 +160,15 @@ enum TransferFiles {
             || destination.physical.path.hasPrefix(physicalSource.path + "/")) { throw FileActionError.recursiveCopy }
 
         if let expected {
-            guard expected == old, expected.regular, stamp.regular, !expected.sameObject(as: stamp) else {
+            guard expected == old, destination.supportsSwap,
+                  canReplace(physicalSource, stamp: stamp, existing: target, existingStamp: expected) else {
                 throw TransferFileError.changedTarget
             }
         } else if old != nil {
             throw CocoaError(.fileWriteFileExists)
         }
         let sameVolume = stamp.device == destination.stamp.device
+        let replacingApplication = expected?.directory == true
         let originVolume = try? origin.resourceValues(forKeys: [.volumeIsLocalKey])
         let remoteMove = operation == .move && originVolume?.volumeIsLocal == false
         if operation == .move, sameVolume, expected == nil, !remoteMove {
@@ -239,7 +254,12 @@ enum TransferFiles {
             }
             guard expected == FileStamp(target) else { throw TransferFileError.changedTarget }
             let incoming = FileStamp(payload)
-            try swap(payload, target)
+            do {
+                try swap(payload, target)
+            } catch let error as NSError where replacingApplication && error.domain == NSPOSIXErrorDomain
+                    && [Int(EPERM), Int(EACCES)].contains(error.code) {
+                throw TransferFileError.appReplacementDenied
+            }
             guard expected.sameAfterRename(as: FileStamp(payload)), incoming?.sameAfterRename(as: FileStamp(target)) == true else {
                 if incoming?.sameAfterRename(as: FileStamp(target)) == true, (try? swap(payload, target)) != nil {
                     throw TransferFileError.changedTarget

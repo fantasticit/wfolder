@@ -53,7 +53,8 @@ private struct TransferPreparation: Sendable {
                 items.append(item)
             } else if let existing = FileStamp(target) {
                 conflicts.append(.init(item: item, occupant: logicalTarget, stamp: existing,
-                                       canReplace: destination.supportsSwap && incoming[key] == nil && item.stamp.regular && existing.regular && !existing.sameObject(as: stamp)))
+                                       canReplace: destination.supportsSwap && incoming[key] == nil
+                                           && TransferFiles.canReplace(url, stamp: stamp, existing: target, existingStamp: existing)))
             } else if let earlier = incoming[key] {
                 conflicts.append(.init(item: item, occupant: earlier.url, stamp: earlier.stamp, canReplace: false))
             } else {
@@ -233,8 +234,8 @@ final class TransferQueue {
             let target = destination.physical.appendingPathComponent(item.name)
             if let stamp = FileStamp(target) {
                 return TransferConflict(item: item, occupant: destination.url.appendingPathComponent(item.name), stamp: stamp,
-                    canReplace: item.stamp.regular && stamp.regular && !stamp.sameObject(as: item.stamp)
-                        && !written.contains(destination.key(item.name)))
+                    canReplace: destination.supportsSwap && !written.contains(destination.key(item.name))
+                        && TransferFiles.canReplace(item.url, stamp: item.stamp, existing: target, existingStamp: stamp))
             }
             job.failures.append(.init(source: item.url, message: error.localizedDescription))
         } catch {
@@ -252,7 +253,8 @@ final class TransferQueue {
                                            operation: operation, replacing: reviewed.stamp, meter: meter)
         }
         if decision == .keepBoth, current != nil {
-            let ext = item.stamp.directory ? "" : item.url.pathExtension
+            let keepsExtension = !item.stamp.directory || TransferFiles.isApplicationBundle(item.url, stamp: item.stamp)
+            let ext = keepsExtension ? item.url.pathExtension : ""
             let stem = ext.isEmpty ? item.name : item.url.deletingPathExtension().lastPathComponent
             for index in 1...10_000 {
                 let suffix = index == 1 ? " 副本" : " 副本 \(index)"

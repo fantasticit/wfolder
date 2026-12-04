@@ -76,6 +76,7 @@ final class PerchDelegate: NSObject, NSApplicationDelegate {
     var showBrowserWindow: (() -> Void)?
     private weak var workspace: BrowserWorkspace?
     private var pendingFinderItems: [BrowserAddress] = []
+    private var closeShortcutMonitor: Any?
 
     func attachWorkspace(_ workspace: BrowserWorkspace) {
         self.workspace = workspace
@@ -176,7 +177,21 @@ final class PerchDelegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(.regular)
         NSApp.servicesProvider = self
         NSUpdateDynamicServices()
+        closeShortcutMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            // AppKit can handle the window's close shortcut before the SwiftUI menu.
+            let modifiers = event.modifierFlags.intersection([.command, .shift, .option, .control])
+            guard modifiers == .command, event.charactersIgnoringModifiers?.lowercased() == "w",
+                  NSApp.modalWindow == nil, let window = NSApp.keyWindow,
+                  window.identifier?.rawValue == "browser", window.attachedSheet == nil,
+                  let workspace = self?.workspace else { return event }
+            if !event.isARepeat { workspace.closeFocusedItem() }
+            return nil
+        }
         NSApp.activate(ignoringOtherApps: true)
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        if let closeShortcutMonitor { NSEvent.removeMonitor(closeShortcutMonitor) }
     }
 }
 
@@ -241,7 +256,7 @@ private struct BrowserCommands: Commands {
         CommandGroup(replacing: .saveItem) {
             Button("关闭当前面板或标签页") { workspace?.closeFocusedItem() }
                 .keyboardShortcut("w")
-                .disabled(workspace == nil)
+                .disabled(workspace?.canCloseFocusedItem != true)
             Button("关闭窗口") { NSApp.keyWindow?.performClose(nil) }
                 .keyboardShortcut("w", modifiers: [.command, .shift])
                 .disabled(workspace == nil)
