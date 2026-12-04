@@ -285,8 +285,8 @@ struct BrowserView: View {
                     ForEach(favorites) { place in
                         FolderTreeRow(place: place, model: directoryModel, showHidden: showHidden,
                                       usesAccent: place.url != BrowserModel.home && place.url != disk.url,
-                                      navigate: workspace.navigateToFolder, workspace: workspace)
-                            .contextMenu { Button("取消收藏") { model.toggleFavorite(place.url) } }
+                                      navigate: workspace.navigateToFolder, workspace: workspace,
+                                      removeFavorite: { model.toggleFavorite(place.url) })
                     }
                 }
             }
