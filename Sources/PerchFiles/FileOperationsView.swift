@@ -188,7 +188,8 @@ private struct ConflictReview: View {
             .listStyle(.inset)
             .accessibilityLabel("同名文件对比")
             if job.draftDecisions.values.contains(.replace) {
-                Text("被替换的旧文件会移入废纸篓。").font(.caption).foregroundStyle(.secondary)
+                Text("旧项目会移入废纸篓。如果替换的应用仍在运行，请退出后重新打开。")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             HStack {
                 Menu("全部设为") {
