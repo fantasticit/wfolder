@@ -39,22 +39,19 @@ struct DefaultOpeningSettingsView: View {
             HStack {
                 Text("配置应用 · " + viewerName).lineLimit(1)
                 Spacer()
-                if viewerRestorable {
-                    Button("恢复原配置") { updatePreferences { try preferences.restoreViewer() } }
-                }
-                Button("使用 wfolder") {
-                    guard let identifier = wfolder?.bundleID else { return }
-                    updatePreferences {
-                        if let url = wfolder?.url { _ = LSRegisterURL(url as CFURL, true) }
-                        try preferences.setViewer(identifier)
+                if let identifier = wfolder?.bundleID, viewerID == identifier {
+                    Button(viewerRestorable ? "恢复原配置" : "恢复系统访达") {
+                        updatePreferences {
+                            if viewerRestorable { try preferences.restoreViewer() }
+                            else { try preferences.restoreSystemViewer(replacing: identifier) }
+                        }
                     }
                 }
-                .disabled(wfolder?.bundleID == nil || viewerID == wfolder?.bundleID)
             }
             if let viewerIssue {
                 Text(viewerIssue).font(.caption).foregroundStyle(.red)
             }
-            Text("控制其他应用的「在访达中显示」。保存后可能需要重新登录或重启。")
+            Text("保留系统的「在访达中显示」行为。使用 wfolder 可选择右键「在 wfolder 中打开」。")
                 .font(.caption).foregroundStyle(.secondary)
             Button("测试显示文件…", action: testViewer)
         }
