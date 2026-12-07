@@ -22,11 +22,11 @@ struct FileViewerPreferences {
         handlers.last(where: Self.isFolder)?["LSHandlerRoleAll"] as? String
     }
 
-    func setViewer(_ identifier: String) throws {
-        if !canRestoreViewer {
-            storage.set(["value": viewer ?? "", "target": identifier], forKey: viewerBackup)
-        }
-        try write(identifier, key: "NSFileViewer", domain: global)
+    // Recover legacy wfolder routing without replacing a viewer chosen by another app.
+    func restoreSystemViewer(replacing identifier: String) throws {
+        guard viewer == identifier else { throw PreferenceError.changed }
+        try write(nil, key: "NSFileViewer", domain: global)
+        storage.removeObject(forKey: viewerBackup)
     }
 
     func restoreViewer() throws {
